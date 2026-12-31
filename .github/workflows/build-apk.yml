@@ -48,10 +48,19 @@ jobs:
               wrapper.write_text(w_text, encoding="utf-8")
 
           settings = Path("android/settings.gradle")
-          s_text = settings.read_text(encoding="utf-8")
-          s_text = re.sub(r'id "com\.android\.application" version "[^"]+"', 'id "com.android.application" version "8.6.0"', s_text)
-          s_text = re.sub(r'id "org\.jetbrains\.kotlin\.android" version "[^"]+"', 'id "org.jetbrains.kotlin.android" version "2.0.20"', s_text)
-          settings.write_text(s_text, encoding="utf-8")
+          if settings.exists():
+              s_text = settings.read_text(encoding="utf-8")
+              s_text = re.sub(
+                  r'id "com\.android\.application" version "[^"]+"',
+                  'id "com.android.application" version "8.6.0"',
+                  s_text,
+              )
+              s_text = re.sub(
+                  r'id "org\.jetbrains\.kotlin\.android" version "[^"]+"',
+                  'id "org.jetbrains.kotlin.android" version "2.0.20"',
+                  s_text,
+              )
+              settings.write_text(s_text, encoding="utf-8")
 
           gradle_props = Path("android/gradle.properties")
           g_text = gradle_props.read_text(encoding="utf-8") if gradle_props.exists() else ""
@@ -76,7 +85,6 @@ jobs:
                   if (project.hasProperty('android')) {
                       project.android {
                           compileSdkVersion 36
-                          buildToolsVersion "35.0.0"
                       }
                   }
               }
@@ -85,14 +93,15 @@ jobs:
                   build_gradle.write_text(b_text, encoding="utf-8")
 
           app_gradle = Path("android/app/build.gradle")
-          a_text = app_gradle.read_text(encoding="utf-8")
-          a_text = re.sub(r'compileSdk\s*=?\s*(flutter\.compileSdkVersion|\d+)', 'compileSdk = 36', a_text)
-          a_text = re.sub(r'targetSdk\s*=?\s*(flutter\.targetSdkVersion|\d+)', 'targetSdk = 36', a_text)
-          a_text = re.sub(r'minSdk\s*=?\s*(flutter\.minSdkVersion|\d+)', 'minSdk = 23', a_text)
-          a_text = re.sub(r'compileSdkVersion\s+(flutter\.compileSdkVersion|\d+)', 'compileSdkVersion 36', a_text)
-          a_text = re.sub(r'targetSdkVersion\s+(flutter\.targetSdkVersion|\d+)', 'targetSdkVersion 36', a_text)
-          a_text = re.sub(r'minSdkVersion\s+(flutter\.minSdkVersion|\d+)', 'minSdkVersion 23', a_text)
-          app_gradle.write_text(a_text, encoding="utf-8")
+          if app_gradle.exists():
+              a_text = app_gradle.read_text(encoding="utf-8")
+              a_text = re.sub(r'compileSdk\s*=?\s*(flutter\.compileSdkVersion|\d+)', 'compileSdk = 36', a_text)
+              a_text = re.sub(r'targetSdk\s*=?\s*(flutter\.targetSdkVersion|\d+)', 'targetSdk = 36', a_text)
+              a_text = re.sub(r'minSdk\s*=?\s*(flutter\.minSdkVersion|\d+)', 'minSdk = 23', a_text)
+              a_text = re.sub(r'compileSdkVersion\s+(flutter\.compileSdkVersion|\d+)', 'compileSdkVersion 36', a_text)
+              a_text = re.sub(r'targetSdkVersion\s+(flutter\.targetSdkVersion|\d+)', 'targetSdkVersion 36', a_text)
+              a_text = re.sub(r'minSdkVersion\s+(flutter\.minSdkVersion|\d+)', 'minSdkVersion 23', a_text)
+              app_gradle.write_text(a_text, encoding="utf-8")
           EOF
 
       - name: Add microphone & internet permissions
@@ -100,15 +109,16 @@ jobs:
           python3 - <<'EOF'
           from pathlib import Path
           manifest = Path("android/app/src/main/AndroidManifest.xml")
-          text = manifest.read_text(encoding="utf-8")
-          perms = [
-              '<uses-permission android:name="android.permission.INTERNET"/>',
-              '<uses-permission android:name="android.permission.RECORD_AUDIO"/>',
-          ]
-          for p in perms:
-              if p not in text:
-                  text = text.replace("<application", p + "\n    <application", 1)
-          manifest.write_text(text, encoding="utf-8")
+          if manifest.exists():
+              text = manifest.read_text(encoding="utf-8")
+              perms = [
+                  '<uses-permission android:name="android.permission.INTERNET"/>',
+                  '<uses-permission android:name="android.permission.RECORD_AUDIO"/>',
+              ]
+              for p in perms:
+                  if p not in text:
+                      text = text.replace("<application", p + "\n    <application", 1)
+              manifest.write_text(text, encoding="utf-8")
           EOF
 
       - name: Install dependencies
