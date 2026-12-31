@@ -1,13 +1,14 @@
 name: Build Bongoshri APK
 
 on:
-  workflow_dispatch:
   push:
     branches: [ "main" ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -15,14 +16,33 @@ jobs:
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: "temurin"
           java-version: "17"
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: "3.24.0"
+          flutter-version: "3.24.5"
           channel: "stable"
+
+      - name: Generate Android project files
+        run: flutter create --platforms=android --org com.bongoshri.ai .
+
+      - name: Add microphone & internet permissions
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text(encoding="utf-8")
+          perms = [
+              '<uses-permission android:name="android.permission.INTERNET"/>',
+              '<uses-permission android:name="android.permission.RECORD_AUDIO"/>',
+          ]
+          for p in perms:
+              if p not in text:
+                  text = text.replace("<application", p + "\n    <application", 1)
+          manifest.write_text(text, encoding="utf-8")
+          EOF
 
       - name: Install dependencies
         run: flutter pub get
