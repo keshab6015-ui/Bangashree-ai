@@ -26,7 +26,10 @@ jobs:
           channel: "stable"
 
       - name: Generate Android project files
-        run: flutter create --platforms=android --org com.bongoshri.ai .
+        run: |
+          flutter create --project-name bongoshri_ai --platforms=android --org com.bongoshri.ai _flutter_tpl
+          cp -r _flutter_tpl/android .
+          rm -rf _flutter_tpl
 
       - name: Add microphone & internet permissions
         run: |
