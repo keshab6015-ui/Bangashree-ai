@@ -31,11 +31,21 @@ jobs:
           cp -r _flutter_tpl/android .
           rm -rf _flutter_tpl
 
-      - name: Update Android Gradle & SDK 36
+      - name: Update Android Gradle Wrapper, AGP & SDK 36
         run: |
           python3 - <<'EOF'
           from pathlib import Path
           import re
+
+          wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
+          if wrapper.exists():
+              w_text = wrapper.read_text(encoding="utf-8")
+              w_text = re.sub(
+                  r'distributionUrl=.*',
+                  r'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-all.zip',
+                  w_text,
+              )
+              wrapper.write_text(w_text, encoding="utf-8")
 
           settings = Path("android/settings.gradle")
           s_text = settings.read_text(encoding="utf-8")
