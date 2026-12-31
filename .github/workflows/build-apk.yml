@@ -22,7 +22,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: "3.24.5"
+          flutter-version: "3.27.1"
           channel: "stable"
 
       - name: Generate Android project files
@@ -64,6 +64,25 @@ jobs:
               if key not in g_text:
                   g_text += "\n" + line
           gradle_props.write_text(g_text.strip() + "\n", encoding="utf-8")
+
+          build_gradle = Path("android/build.gradle")
+          if build_gradle.exists():
+              b_text = build_gradle.read_text(encoding="utf-8")
+              if "subprojects {" not in b_text:
+                  b_text += """
+
+          subprojects {
+              afterEvaluate { project ->
+                  if (project.hasProperty('android')) {
+                      project.android {
+                          compileSdkVersion 36
+                          buildToolsVersion "35.0.0"
+                      }
+                  }
+              }
+          }
+          """
+                  build_gradle.write_text(b_text, encoding="utf-8")
 
           app_gradle = Path("android/app/build.gradle")
           a_text = app_gradle.read_text(encoding="utf-8")
