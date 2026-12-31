@@ -31,6 +31,41 @@ jobs:
           cp -r _flutter_tpl/android .
           rm -rf _flutter_tpl
 
+      - name: Update Android Gradle & SDK 36
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+          import re
+
+          settings = Path("android/settings.gradle")
+          s_text = settings.read_text(encoding="utf-8")
+          s_text = re.sub(r'id "com\.android\.application" version "[^"]+"', 'id "com.android.application" version "8.6.0"', s_text)
+          s_text = re.sub(r'id "org\.jetbrains\.kotlin\.android" version "[^"]+"', 'id "org.jetbrains.kotlin.android" version "2.0.20"', s_text)
+          settings.write_text(s_text, encoding="utf-8")
+
+          gradle_props = Path("android/gradle.properties")
+          g_text = gradle_props.read_text(encoding="utf-8") if gradle_props.exists() else ""
+          for line in [
+              "org.gradle.jvmargs=-Xmx4096M -XX:MaxMetaspaceSize=1024m",
+              "android.useAndroidX=true",
+              "android.enableJetifier=true",
+          ]:
+              key = line.split("=")[0]
+              if key not in g_text:
+                  g_text += "\n" + line
+          gradle_props.write_text(g_text.strip() + "\n", encoding="utf-8")
+
+          app_gradle = Path("android/app/build.gradle")
+          a_text = app_gradle.read_text(encoding="utf-8")
+          a_text = re.sub(r'compileSdk\s*=?\s*(flutter\.compileSdkVersion|\d+)', 'compileSdk = 36', a_text)
+          a_text = re.sub(r'targetSdk\s*=?\s*(flutter\.targetSdkVersion|\d+)', 'targetSdk = 36', a_text)
+          a_text = re.sub(r'minSdk\s*=?\s*(flutter\.minSdkVersion|\d+)', 'minSdk = 23', a_text)
+          a_text = re.sub(r'compileSdkVersion\s+(flutter\.compileSdkVersion|\d+)', 'compileSdkVersion 36', a_text)
+          a_text = re.sub(r'targetSdkVersion\s+(flutter\.targetSdkVersion|\d+)', 'targetSdkVersion 36', a_text)
+          a_text = re.sub(r'minSdkVersion\s+(flutter\.minSdkVersion|\d+)', 'minSdkVersion 23', a_text)
+          app_gradle.write_text(a_text, encoding="utf-8")
+          EOF
+
       - name: Add microphone & internet permissions
         run: |
           python3 - <<'EOF'
