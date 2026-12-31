@@ -1,200 +1,135 @@
-import 'dart:convert';
-import 'package:flutter/material.dart';
-import 'package:flutter_tts/flutter_tts.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:speech_to_text/speech_to_text.dart';
+name: Build Bongoshri APK
 
-void main() {
-  WidgetsFlutterBinding.ensureInitialized();
-  runApp(const BongoshriApp());
-}
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
 
-class BongoshriApp extends StatelessWidget {
-  const BongoshriApp({super.key});
+jobs:
+  build:
+    runs-on: ubuntu-latest
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Bongoshri AI',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
-        useMaterial3: true,
-      ),
-      home: const AssistantHomePage(),
-    );
-  }
-}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-class AssistantHomePage extends StatefulWidget {
-  const AssistantHomePage({super.key});
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
 
-  @override
-  State<AssistantHomePage> createState() => _AssistantHomePageState();
-}
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.27.1"
+          channel: stable
 
-class _AssistantHomePageState extends State<AssistantHomePage> {
-  final SpeechToText _speech = SpeechToText();
-  final FlutterTts _tts = FlutterTts();
+      - name: Generate Android project files
+        run: |
+          flutter create --project-name bongoshri_ai --platforms=android --org com.bongoshri.ai _flutter_tpl
+          cp -r _flutter_tpl/android .
+          rm -rf _flutter_tpl
 
-  bool _speechAvailable = false;
-  bool _isListening = false;
-  String _lastWords = '';
-  String _replyText = 'নমস্কার! আমি বংশশ্রী। কথা বলতে মাইক্রোফোনে চাপুন।';
-  List<String> _logs = [];
+      - name: Update Android Gradle Wrapper, AGP & SDK 36
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+          import re
 
-  @override
-  void initState() {
-    super.initState();
-    _initServices();
-  }
+          wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties")
+          if wrapper.exists():
+              w_text = wrapper.read_text(encoding="utf-8")
+              w_text = re.sub(
+                  r"distributionUrl=.*",
+                  r"distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-all.zip",
+                  w_text,
+              )
+              wrapper.write_text(w_text, encoding="utf-8")
 
-  Future<void> _initServices() async {
-    _speechAvailable = await _speech.initialize();
-    await _tts.setLanguage('bn-BD');
-    await _tts.setSpeechRate(0.95);
-    await _loadLogs();
-    if (mounted) setState(() {});
-  }
+          settings = Path("android/settings.gradle")
+          if settings.exists():
+              s_text = settings.read_text(encoding="utf-8")
+              s_text = re.sub(
+                  r'id "com\.android\.application" version "[^"]+"',
+                  'id "com.android.application" version "8.6.0"',
+                  s_text,
+              )
+              s_text = re.sub(
+                  r'id "org\.jetbrains\.kotlin\.android" version "[^"]+"',
+                  'id "org.jetbrains.kotlin.android" version "2.0.20"',
+                  s_text,
+              )
+              settings.write_text(s_text, encoding="utf-8")
 
-  Future<void> _loadLogs() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('bongoshri_logs');
-    if (raw == null || raw.isEmpty) return;
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is List) {
-        _logs = decoded.map((e) => e.toString()).toList();
-      }
-    } catch (_) {
-      _logs = [];
-    }
-  }
+          gradle_props = Path("android/gradle.properties")
+          g_text = gradle_props.read_text(encoding="utf-8") if gradle_props.exists() else ""
+          for line in [
+              "org.gradle.jvmargs=-Xmx4096M -XX:MaxMetaspaceSize=1024m",
+              "android.useAndroidX=true",
+              "android.enableJetifier=true",
+          ]:
+              key = line.split("=")[0]
+              if key not in g_text:
+                  g_text += "\n" + line
+          gradle_props.write_text(g_text.strip() + "\n", encoding="utf-8")
 
-  Future<void> _saveLogs() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('bongoshri_logs', jsonEncode(_logs));
-  }
+          build_gradle = Path("android/build.gradle")
+          if build_gradle.exists():
+              b_text = build_gradle.read_text(encoding="utf-8")
+              if "subprojects {" not in b_text:
+                  b_text += """
 
-  Future<void> _toggleListening() async {
-    if (!_speechAvailable) {
-      _speechAvailable = await _speech.initialize();
-    }
-    if (!_speechAvailable) {
-      setState(() {
-        _replyText = 'মাইক্রোফোন বা স্পিচ সার্ভিস চালু করা যায়নি।';
-      });
-      return;
-    }
+          subprojects {
+              afterEvaluate { project ->
+                  if (project.hasProperty('android')) {
+                      project.android {
+                          compileSdkVersion 36
+                      }
+                  }
+              }
+          }
+          """
+                  build_gradle.write_text(b_text, encoding="utf-8")
 
-    if (_isListening) {
-      await _speech.stop();
-      setState(() => _isListening = false);
-      return;
-    }
+          app_gradle = Path("android/app/build.gradle")
+          if app_gradle.exists():
+              a_text = app_gradle.read_text(encoding="utf-8")
+              a_text = re.sub(r"compileSdk\s*=?\s*(flutter\.compileSdkVersion|\d+)", "compileSdk = 36", a_text)
+              a_text = re.sub(r"targetSdk\s*=?\s*(flutter\.targetSdkVersion|\d+)", "targetSdk = 36", a_text)
+              a_text = re.sub(r"minSdk\s*=?\s*(flutter\.minSdkVersion|\d+)", "minSdk = 23", a_text)
+              a_text = re.sub(r"compileSdkVersion\s+(flutter\.compileSdkVersion|\d+)", "compileSdkVersion 36", a_text)
+              a_text = re.sub(r"targetSdkVersion\s+(flutter\.targetSdkVersion|\d+)", "targetSdkVersion 36", a_text)
+              a_text = re.sub(r"minSdkVersion\s+(flutter\.minSdkVersion|\d+)", "minSdkVersion 23", a_text)
+              app_gradle.write_text(a_text, encoding="utf-8")
+          EOF
 
-    setState(() {
-      _isListening = true;
-      _lastWords = '';
-    });
+      - name: Add microphone & internet permissions
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if manifest.exists():
+              text = manifest.read_text(encoding="utf-8")
+              perms = [
+                  '<uses-permission android:name="android.permission.INTERNET"/>',
+                  '<uses-permission android:name="android.permission.RECORD_AUDIO"/>',
+              ]
+              for p in perms:
+                  if p not in text:
+                      text = text.replace("<application", p + "\n    <application", 1)
+              manifest.write_text(text, encoding="utf-8")
+          EOF
 
-    await _speech.listen(
-      localeId: 'bn_IN',
-      onResult: (result) {
-        setState(() {
-          _lastWords = result.recognizedWords;
-        });
-        if (result.finalResult) {
-          _handleCommand(_lastWords);
-        }
-      },
-    );
-  }
+      - name: Install dependencies
+        run: flutter pub get
 
-  Future<void> _handleCommand(String input) async {
-    final text = input.trim();
-    if (text.isEmpty) return;
+      - name: Build APK
+        run: flutter build apk --release
 
-    String response;
-    if (text.contains('সময়') || text.toLowerCase().contains('time')) {
-      final now = TimeOfDay.now().format(context);
-      response = 'এখন সময় $now।';
-    } else if (text.contains('নাম') || text.toLowerCase().contains('who')) {
-      response = 'আমি বংশশ্রী, আপনার ভয়েস অ্যাসিস্ট্যান্ট।';
-    } else {
-      response = 'আপনি বলেছেন: "$text"';
-    }
-
-    setState(() {
-      _isListening = false;
-      _replyText = response;
-      _logs.insert(0, '$text -> $response');
-    });
-
-    await _saveLogs();
-    await _tts.speak(response);
-  }
-
-  @override
-  void dispose() {
-    _speech.stop();
-    _tts.stop();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('বংশশ্রী AI'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.delete_outline),
-            onPressed: () async {
-              setState(() => _logs.clear());
-              await _saveLogs();
-            },
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.all(16),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_lastWords.isNotEmpty)
-                  Text(
-                    'আপনি: $_lastWords',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                const SizedBox(height: 8),
-                Text(_replyText, style: const TextStyle(fontSize: 16)),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              itemCount: _logs.length,
-              itemBuilder: (context, index) {
-                return ListTile(title: Text(_logs[index]));
-              },
-            ),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.large(
-        onPressed: _toggleListening,
-        child: Icon(_isListening ? Icons.stop : Icons.mic),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-    );
-  }
-}
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bongoshri-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
